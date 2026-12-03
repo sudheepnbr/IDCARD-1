@@ -419,50 +419,48 @@ bc.addEventListener('mousedown', e => initDrag(e, bc, false));
 
 // --- REMOVE BACKGROUND WITH LASER SCANNER ---
 async function removeBackgroundAI() {
-    const file = document.getElementById('photoInput').files[0];
-    if(!file) return alert("Please select a photo first.");
-    
+    const photoInput = document.getElementById('photoInput');
+    const file = photoInput.files[0];
+    if (!file) return alert("Please select a photo first.");
+
     const loader = document.getElementById('ai-loader');
     const pText = document.getElementById('prog-text');
+    if (loader.style.display === 'flex') return;
+
+    pText.innerText = 'Loading model…';
     loader.style.display = 'flex';
 
-    // Simulate progress
-    let prog = 0;
-    const interval = setInterval(() => {
-        if(prog < 90) {
-            prog += Math.floor(Math.random() * 7);
-            pText.innerText = prog + '%';
-        }
-    }, 400);
-
+    let imageUrl;
     try {
-        const fd = new FormData(); fd.append('image_file', file);
-        const res = await fetch('https://api.remove.bg/v1.0/removebg', {
-            method: 'POST', 
-            headers: { 'X-Api-Key': "c9sbqbPTLtacLw1rZbm4KjHE" }, 
-            body: fd
+        const { removeBackground } = await import(
+            'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm'
+        );
+
+        const output = await removeBackground(file, {
+            progress: (_key, current, total) => {
+                if (total > 0) {
+                    pText.innerText = 'Model file ' + Math.min(100, Math.round(100 * current / total)) + '%';
+                }
+            }
         });
 
-        if(res.ok) {
-            pText.innerText = '100%';
-            const b = await res.blob();
-            const i = new Image(); 
-            i.onload = () => { 
-                imgs.photo = i; 
-                photoRatio = i.width/i.height; 
-                photoPos.h = photoPos.w / photoRatio;
-                draw(); 
-                setTimeout(() => { loader.style.display = 'none'; }, 500);
-            };
-            i.src = URL.createObjectURL(b);
-        } else {
-            alert("API Error - Please check your key.");
-            loader.style.display = 'none';
-        }
-    } catch (e) {
+        imageUrl = URL.createObjectURL(output);
+        const image = new Image();
+        image.src = imageUrl;
+        await image.decode();
+
+        if (photoInput.files[0] !== file) return;
+        imgs.photo = image;
+        photoRatio = image.naturalWidth / image.naturalHeight;
+        photoPos.h = photoPos.w / photoRatio;
+        draw();
+    } catch (error) {
+        console.error('Background removal failed.', error);
+        alert("Background removal failed. Please check your connection and try again.");
+    } finally {
+        if (imageUrl) URL.revokeObjectURL(imageUrl);
         loader.style.display = 'none';
     }
-    clearInterval(interval);
 }
 
 function saveAsPNG() {
